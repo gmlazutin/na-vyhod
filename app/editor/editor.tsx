@@ -103,6 +103,31 @@ export default function Editor() {
   }
 
   const item = selection === "new" ? null : selection;
+
+  async function deleteRecord(id: number) {
+    if (saving || !window.confirm("Удалить запись? Восстановить её не получится.")) return;
+    setSaving(true);
+    setError("");
+    try {
+      const response = await fetch(`/api/${resource}/${id}`, { method: "DELETE" });
+      if (!response.ok) {
+        const result = await response.json().catch(() => ({}));
+        throw new Error(result.error ?? "Не удалось удалить запись.");
+      }
+      setSelection(null);
+      setNotice("Запись удалена.");
+      try {
+        setCatalog(await loadCatalog());
+      } catch {
+        setCatalog(null);
+        setError("Запись удалена. Не удалось обновить список.");
+      }
+    } catch (requestError) {
+      setError(requestError instanceof Error ? requestError.message : "Не удалось удалить запись.");
+    } finally {
+      setSaving(false);
+    }
+  }
   const event = item && "title" in item ? item : null;
   const readyForEvent = !!catalog?.venues.length && !!catalog.organizers.length;
 
@@ -174,6 +199,8 @@ export default function Editor() {
             <div className="form-actions">
               <button className="button" disabled={saving}>{saving ? "Сохранение…" : "Сохранить"}</button>
               <button className="secondary-button" type="button" disabled={saving} onClick={() => selectRecord(null)}>Отмена</button>
+              {item && <button className="secondary-button" type="button" disabled={saving}
+                onClick={() => deleteRecord(item.id)}>Удалить</button>}
             </div>
           </form>
         </section>}

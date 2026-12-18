@@ -122,6 +122,26 @@ for (const table of Object.keys(resources) as Resource[]) {
     }
     response.json({ id });
   });
+
+  app.delete(`${path}/:id`, async (request, response) => {
+    const id = parseId(request.params.id);
+    if (id === null) {
+      response.status(400).json({ error: "Некорректный идентификатор." });
+      return;
+    }
+
+    try {
+      const result = await pool.query(`DELETE FROM ${table} WHERE id = $1`, [id]);
+      if (!result.rowCount) {
+        response.status(404).json({ error: "Запись не найдена." });
+        return;
+      }
+      response.sendStatus(204);
+    } catch (error) {
+      if ((error as { code?: string }).code !== "23503") throw error;
+      response.status(409).json({ error: "Запись используется в событиях. Сначала измените эти события." });
+    }
+  });
 }
 
 app.use("/api", (_request, response) => {

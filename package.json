@@ -1,0 +1,36 @@
+{
+  "name": "gorodskaya-afisha",
+  "version": "1.0.0",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "dev": "concurrently --kill-others --names api,web \"npm:dev:api\" \"npm:dev:web\"",
+    "dev:api": "tsx watch server/index.ts",
+    "dev:web": "next dev --hostname 127.0.0.1",
+    "db:setup": "tsx server/setup.ts",
+    "build": "next build",
+    "start": "concurrently --kill-others --names api,web \"npm:start:api\" \"npm:start:web\"",
+    "start:api": "tsx server/index.ts",
+    "start:web": "next start --hostname 127.0.0.1",
+    "check": "tsc --noEmit"
+  },
+  "dependencies": {
+    "@next/env": "^16.1.0",
+    "express": "^5.1.0",
+    "next": "^16.1.0",
+    "pg": "^8.16.0",
+    "react": "^19.2.0",
+    "react-dom": "^19.2.0",
+    "zod": "^4.1.0"
+  },
+  "devDependencies": {
+    "@types/express": "^5.0.0",
+    "@types/node": "^24.0.0",
+    "@types/pg": "^8.15.0",
+    "@types/react": "^19.2.0",
+    "@types/react-dom": "^19.2.0",
+    "concurrently": "^9.2.0",
+    "tsx": "^4.21.0",
+    "typescript": "^5.9.0"
+  }
+}

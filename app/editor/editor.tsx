@@ -1,0 +1,183 @@
+"use client";
+
+import { useEffect, useState, type FormEvent } from "react";
+import { categories, eventDate, type Catalog, type EventItem, type Organizer, type Resource, type Venue } from "@/lib/catalog";
+
+const labels = {
+  events: "События",
+  venues: "Площадки",
+  organizers: "Организаторы",
+};
+
+const single = {
+  events: "событие",
+  venues: "площадку",
+  organizers: "организатора",
+};
+
+type RecordItem = EventItem | Venue | Organizer;
+type Selection = "new" | RecordItem | null;
+const resources = Object.keys(labels) as Resource[];
+
+async function loadCatalog(signal?: AbortSignal): Promise<Catalog> {
+  const [events, venues, organizers] = await Promise.all(resources.map(async (resource) => {
+    const response = await fetch(`/api/${resource}`, { signal });
+    if (!response.ok) throw new Error("Не удалось загрузить записи.");
+    return response.json();
+  }));
+  return { events, venues, organizers };
+}
+
+function localDate(iso: string) {
+  // datetime-local stores a wall-clock value. All events are in Moscow (UTC+3).
+  const instant = new Date(iso);
+  return new Date(instant.getTime() + 3 * 60 * 60 * 1000).toISOString().slice(0, 16);
+}
+
+export default function Editor() {
+  const [resource, setResource] = useState<Resource>("events");
+  const [catalog, setCatalog] = useState<Catalog | null>(null);
+  const [selection, setSelection] = useState<Selection>(null);
+  const [error, setError] = useState("");
+  const [notice, setNotice] = useState("");
+  const [saving, setSaving] = useState(false);
+  const [attempt, setAttempt] = useState(0);
+
+  useEffect(() => {
+    const controller = new AbortController();
+    loadCatalog(controller.signal).then(setCatalog).catch(() => {
+      if (!controller.signal.aborted) setError("Не удалось загрузить данные. Проверьте доступность API.");
+    });
+    return () => controller.abort();
+  }, [attempt]);
+
+  function selectRecord(record: Selection) {
+    setSelection(record);
+    setError("");
+    setNotice("");
+  }
+
+  async function save(formEvent: FormEvent<HTMLFormElement>) {
+    formEvent.preventDefault();
+    if (!selection || saving) return;
+    const data = new FormData(formEvent.currentTarget);
+    const description = data.get("description");
+    const payload = resource === "events"
+      ? {
+          title: data.get("title"),
+          description,
+          category: data.get("category"),
+          startsAt: `${data.get("startsAt")}:00+03:00`,
+          venueId: Number(data.get("venueId")),
+          organizerId: Number(data.get("organizerId")),
+        }
+      : { name: data.get("name"), description, ...(resource === "venues" && { address: data.get("address") }) };
+
+    setSaving(true);
+    setError("");
+    try {
+      const path = selection === "new" ? `/api/${resource}` : `/api/${resource}/${selection.id}`;
+      const response = await fetch(path, {
+        method: selection === "new" ? "POST" : "PUT",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify(payload),
+      });
+      if (!response.ok) {
+        const result = await response.json().catch(() => ({}));
+        throw new Error(result.error ?? "Не удалось сохранить запись.");
+      }
+
+      setSelection(null);
+      setNotice("Запись сохранена.");
+      try {
+        setCatalog(await loadCatalog());
+      } catch {
+        setCatalog(null);
+        setError("Запись сохранена. Не удалось обновить список.");
+      }
+    } catch (requestError) {
+      setError(requestError instanceof Error ? requestError.message : "Не удалось сохранить запись.");
+    } finally {
+      setSaving(false);
+    }
+  }
+
+  const item = selection === "new" ? null : selection;
+  const event = item && "title" in item ? item : null;
+  const readyForEvent = !!catalog?.venues.length && !!catalog.organizers.length;
+
+  return <div className="editor-shell">
+    <header className="editor-header">
+      <a className="brand" href="/">НА ВЫХОД<span>↗</span></a>
+      <a className="editor-link" href="/">Открыть афишу ↗</a>
+    </header>
+    <main className="editor-main">
+      <h1>Бэкофис<span>.</span></h1>
+      <nav className="filters" aria-label="Тип записи">
+        {resources.map((key) => <button key={key} type="button" aria-pressed={resource === key} disabled={saving}
+          onClick={() => { setResource(key); selectRecord(null); if (!catalog) setAttempt(attempt + 1); }}>
+          {labels[key]}
+        </button>)}
+      </nav>
+      {notice && <p className="editor-notice" role="status">{notice}</p>}
+      {!catalog ? <div className="notice" role={error ? "alert" : "status"}>
+        {error || "Загрузка записей…"}
+        {error && <button className="button" type="button" onClick={() => { setError(""); setAttempt(attempt + 1); }}>Повторить</button>}
+      </div> : <div className="editor-grid">
+        <section className="editor-panel">
+          <div className="panel-heading">
+            <h2>{labels[resource]}</h2>
+            <button type="button" className="button" disabled={saving || (resource === "events" && !readyForEvent)}
+              onClick={() => selectRecord("new")}>+ Добавить</button>
+          </div>
+          {resource === "events" && !readyForEvent && <p className="panel-message">Сначала добавьте площадку и организатора.</p>}
+          {catalog[resource].length ? <ul className="record-list">
+            {catalog[resource].map((record) => <li key={record.id}>
+              <button type="button" disabled={saving} aria-pressed={item?.id === record.id} onClick={() => selectRecord(record)}>
+                <span>
+                  <strong>{"title" in record ? record.title : record.name}</strong>
+                  {"title" in record && <small>{eventDate(record.startsAt)} · {record.venue.name}</small>}
+                  {"address" in record && <small>{record.address}</small>}
+                </span>
+                <span aria-hidden="true">→</span>
+              </button>
+            </li>)}
+          </ul> : <p className="panel-message">Записей пока нет.</p>}
+        </section>
+
+        {selection && <section className="editor-panel form-panel">
+          <h2>{selection === "new" ? `Добавить ${single[resource]}` : `Редактировать ${single[resource]}`}</h2>
+          <form onSubmit={save} key={`${resource}-${item?.id ?? "new"}`}>
+            {resource === "events" ? <>
+              <label>Название<input name="title" defaultValue={event?.title} required minLength={2} maxLength={120} /></label>
+              <label>Категория<select name="category" defaultValue={event?.category ?? "music"}>
+                {Object.entries(categories).map(([key, title]) => <option value={key} key={key}>{title}</option>)}
+              </select></label>
+              <label>Дата и время (МСК)<input type="datetime-local" name="startsAt" min="1900-01-01T00:00" max="9999-12-31T23:59"
+                required defaultValue={event ? localDate(event.startsAt) : undefined} /></label>
+              <label>Площадка<select name="venueId" required defaultValue={event?.venueId ?? ""}>
+                <option value="" disabled>Выберите площадку</option>
+                {catalog.venues.map((venue) => <option value={venue.id} key={venue.id}>{venue.name}</option>)}
+              </select></label>
+              <label>Организатор<select name="organizerId" required defaultValue={event?.organizerId ?? ""}>
+                <option value="" disabled>Выберите организатора</option>
+                {catalog.organizers.map((organizer) => <option value={organizer.id} key={organizer.id}>{organizer.name}</option>)}
+              </select></label>
+            </> : <>
+              <label>Название<input name="name" defaultValue={item && "name" in item ? item.name : undefined}
+                required minLength={2} maxLength={120} /></label>
+              {resource === "venues" && <label>Адрес<input name="address" defaultValue={item && "address" in item && typeof item.address === "string" ? item.address : undefined}
+                required minLength={3} maxLength={240} /></label>}
+            </>}
+            <label>Описание<textarea name="description" rows={4} defaultValue={item?.description} required maxLength={2500} /></label>
+            {error && <p className="form-error" role="alert">{error}</p>}
+            <div className="form-actions">
+              <button className="button" disabled={saving}>{saving ? "Сохранение…" : "Сохранить"}</button>
+              <button className="secondary-button" type="button" disabled={saving} onClick={() => selectRecord(null)}>Отмена</button>
+            </div>
+          </form>
+        </section>}
+      </div>}
+    </main>
+  </div>;
+}

@@ -1,15 +1,14 @@
 import nextEnv from "@next/env";
 import { PrismaPg } from "@prisma/adapter-pg";
 import { PrismaClient } from "./generated/prisma/client";
+import { dbEnvSchema } from "../lib/env";
 
 nextEnv.loadEnvConfig(process.cwd(), process.env.NODE_ENV !== "production");
 
-if (!process.env.DATABASE_URL) {
-  throw new Error("Укажите DATABASE_URL в .env.local или в окружении");
-}
+const { DATABASE_URL } = dbEnvSchema.parse(process.env);
 
 const adapter = new PrismaPg({
-  connectionString: process.env.DATABASE_URL,
+  connectionString: DATABASE_URL,
   connectionTimeoutMillis: 3000,
 });
 

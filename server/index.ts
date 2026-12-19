@@ -3,6 +3,7 @@ import type { z } from "zod";
 import { Prisma } from "./generated/prisma/client";
 import { schemas, type Resource } from "../lib/catalog";
 import { prisma } from "./db";
+import { getApiConfig } from "../lib/env";
 
 const app = express();
 app.disable("x-powered-by");
@@ -149,4 +150,5 @@ const reportError: ErrorRequestHandler = (error, request, response, _next) => {
 };
 
 app.use(reportError);
-app.listen(4000, "127.0.0.1", () => console.log("API: http://127.0.0.1:4000/api"));
+const { port, baseUrl } = getApiConfig();
+app.listen(port, () => console.log(`API: ${baseUrl}`));

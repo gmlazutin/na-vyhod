@@ -1,5 +1,9 @@
+import { getApiConfig } from "./env";
+
+const { baseUrl } = getApiConfig();
+
 export async function fetchRecord<T>(path: string): Promise<T | null> {
-  const response = await fetch(`http://127.0.0.1:4000/api/${path}`, {
+  const response = await fetch(`${baseUrl}/${path}`, {
     cache: "no-store",
     signal: AbortSignal.timeout(4500),
   });

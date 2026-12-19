@@ -1,10 +1,10 @@
-import type { Organizer } from "@/lib/catalog";
+import { catalogSchema } from "@/lib/catalog";
 import { fetchRecord } from "@/lib/public-api";
 
 export const dynamic = "force-dynamic";
 
 export default async function OrganizersPage() {
-  const organizers = await fetchRecord<Organizer[]>("organizers");
+  const organizers = await fetchRecord("organizers", catalogSchema.shape.organizers);
   return <section className="inner-page">
     <h1 className="directory-title">Организаторы<span>.</span></h1>
     {organizers?.length ? <div className="directory-grid">

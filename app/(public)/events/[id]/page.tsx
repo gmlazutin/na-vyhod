@@ -1,13 +1,13 @@
 import { notFound } from "next/navigation";
-import { categories, eventDate, type EventItem } from "@/lib/catalog";
+import { categories, eventDate, eventSchema, idParamSchema } from "@/lib/catalog";
 import { fetchRecord } from "@/lib/public-api";
 
 export const dynamic = "force-dynamic";
 
 export default async function EventPage({ params }: { params: Promise<{ id: string }> }) {
-  const { id } = await params;
-  if (!/^[1-9]\d*$/.test(id) || Number(id) > 2147483647) notFound();
-  const event = await fetchRecord<EventItem>(`events/${id}`);
+  const id = idParamSchema.safeParse((await params).id);
+  if (!id.success) notFound();
+  const event = await fetchRecord(`events/${id.data}`, eventSchema);
   if (!event) notFound();
 
   return <article className="inner-page">

@@ -1,16 +1,14 @@
-import { categories, eventDate, type EventItem } from "@/lib/catalog";
+import { categories, categorySchema, catalogSchema, eventDate } from "@/lib/catalog";
 import { fetchRecord } from "@/lib/public-api";
 
 export const dynamic = "force-dynamic";
-type Category = EventItem["category"];
 
 export default async function Home({ searchParams }: {
   searchParams: Promise<{ category?: string | string[] }>;
 }) {
-  const [events, params] = await Promise.all([fetchRecord<EventItem[]>("events"), searchParams]);
+  const [events, params] = await Promise.all([fetchRecord("events", catalogSchema.shape.events), searchParams]);
   const catalog = events ?? [];
-  const category = params.category;
-  const active = typeof category === "string" && Object.hasOwn(categories, category) ? category as Category : null;
+  const active = categorySchema.safeParse(params.category).data;
   const visible = catalog.filter((event) => !active || event.category === active);
   const featured = catalog[0];
 

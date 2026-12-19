@@ -1,10 +1,10 @@
-import type { Venue } from "@/lib/catalog";
+import { catalogSchema } from "@/lib/catalog";
 import { fetchRecord } from "@/lib/public-api";
 
 export const dynamic = "force-dynamic";
 
 export default async function VenuesPage() {
-  const venues = await fetchRecord<Venue[]>("venues");
+  const venues = await fetchRecord("venues", catalogSchema.shape.venues);
   return <section className="inner-page">
     <h1 className="directory-title">Площадки<span>.</span></h1>
     {venues?.length ? <div className="directory-grid">

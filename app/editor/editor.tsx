@@ -1,7 +1,8 @@
 "use client";
 
 import { useEffect, useState, type FormEvent } from "react";
-import { categories, eventDate, type Catalog, type EventItem, type Organizer, type Resource, type Venue } from "@/lib/catalog";
+import { z } from "zod";
+import { catalogSchema, categories, eventDate, schemas, type Catalog, type Resource } from "@/lib/catalog";
 
 const labels = {
   events: "События",
@@ -15,17 +16,24 @@ const single = {
   organizers: "организатора",
 };
 
-type RecordItem = EventItem | Venue | Organizer;
+type RecordItem = Catalog[Resource][number];
 type Selection = "new" | RecordItem | null;
 const resources = Object.keys(labels) as Resource[];
 
 async function loadCatalog(signal?: AbortSignal): Promise<Catalog> {
-  const [events, venues, organizers] = await Promise.all(resources.map(async (resource) => {
+  const entries = await Promise.all(resources.map(async (resource) => {
     const response = await fetch(`/api/${resource}`, { signal });
     if (!response.ok) throw new Error("Не удалось загрузить записи.");
-    return response.json();
+    return [resource, await response.json()] as const;
   }));
-  return { events, venues, organizers };
+  return catalogSchema.parse(Object.fromEntries(entries));
+}
+
+const errorSchema = z.object({ error: z.string().min(1) });
+
+async function apiError(response: Response, fallback: string) {
+  const result = errorSchema.safeParse(await response.json().catch(() => null));
+  return new Error(result.data?.error ?? fallback);
 }
 
 function localDate(iso: string) {
@@ -73,6 +81,12 @@ export default function Editor() {
         }
       : { name: data.get("name"), description, ...(resource === "venues" && { address: data.get("address") }) };
 
+    const parsed = schemas[resource].safeParse(payload);
+    if (!parsed.success) {
+      setError(parsed.error.issues[0].message);
+      return;
+    }
+
     setSaving(true);
     setError("");
     try {
@@ -80,11 +94,10 @@ export default function Editor() {
       const response = await fetch(path, {
         method: selection === "new" ? "POST" : "PUT",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify(payload),
+        body: JSON.stringify(parsed.data),
       });
       if (!response.ok) {
-        const result = await response.json().catch(() => ({}));
-        throw new Error(result.error ?? "Не удалось сохранить запись.");
+        throw await apiError(response, "Не удалось сохранить запись.");
       }
 
       setSelection(null);
@@ -111,8 +124,7 @@ export default function Editor() {
     try {
       const response = await fetch(`/api/${resource}/${id}`, { method: "DELETE" });
       if (!response.ok) {
-        const result = await response.json().catch(() => ({}));
-        throw new Error(result.error ?? "Не удалось удалить запись.");
+        throw await apiError(response, "Не удалось удалить запись.");
       }
       setSelection(null);
       setNotice("Запись удалена.");

@@ -1,7 +1,7 @@
 import express, { type ErrorRequestHandler } from "express";
 import type { z } from "zod";
 import { Prisma } from "./generated/prisma/client";
-import { schemas, type Resource } from "../lib/catalog";
+import { idParamSchema, schemas, type Resource } from "../lib/catalog";
 import { prisma } from "./db";
 import { getApiConfig } from "../lib/env";
 
@@ -13,11 +13,6 @@ app.use("/api", (_request, response, next) => {
   response.set("Cache-Control", "no-store");
   next();
 });
-
-function parseId(value: string) {
-  const number = Number(value);
-  return /^[1-9]\d*$/.test(value) && number <= 2147483647 ? number : null;
-}
 
 app.get("/api/health", async (_request, response) => {
   await prisma.$queryRaw`SELECT 1`;
@@ -40,8 +35,8 @@ function registerRoutes<T>(table: Resource, schema: z.ZodType<T>, actions: {
   });
 
   app.get(`${path}/:id`, async (request, response) => {
-    const id = parseId(request.params.id);
-    if (id === null) {
+    const id = idParamSchema.safeParse(request.params.id).data;
+    if (id === undefined) {
       response.status(400).json({ error: "Некорректный идентификатор." });
       return;
     }
@@ -66,8 +61,8 @@ function registerRoutes<T>(table: Resource, schema: z.ZodType<T>, actions: {
   });
 
   app.put(`${path}/:id`, async (request, response) => {
-    const id = parseId(request.params.id);
-    if (id === null) {
+    const id = idParamSchema.safeParse(request.params.id).data;
+    if (id === undefined) {
       response.status(400).json({ error: "Некорректный идентификатор." });
       return;
     }
@@ -83,8 +78,8 @@ function registerRoutes<T>(table: Resource, schema: z.ZodType<T>, actions: {
   });
 
   app.delete(`${path}/:id`, async (request, response) => {
-    const id = parseId(request.params.id);
-    if (id === null) {
+    const id = idParamSchema.safeParse(request.params.id).data;
+    if (id === undefined) {
       response.status(400).json({ error: "Некорректный идентификатор." });
       return;
     }

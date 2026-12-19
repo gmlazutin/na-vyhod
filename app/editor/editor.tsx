@@ -5,6 +5,8 @@ import {
   apiErrorSchema, catalogSchema, categories, eventDate, mutationResultSchema,
   schemas, type Catalog, type Resource,
 } from "@/lib/catalog";
+import shared from "../shared.module.css";
+import styles from "./editor.module.css";
 
 const labels = {
   events: "События",
@@ -82,19 +84,19 @@ export default function Editor() {
 
   if (key) return <Workspace accessKey={key} logout={logout} />;
 
-  return <div className="editor-shell">
-    <header className="editor-header">
-      <a className="brand" href="/">НА ВЫХОД<span>↗</span></a>
-      <a className="editor-link" href="/">Открыть афишу ↗</a>
+  return <div>
+    <header className={`${shared.header} ${styles.editorHeader}`}>
+      <a className={shared.brand} href="/">НА ВЫХОД<span>↗</span></a>
+      <a className={shared.editorLink} href="/">Открыть афишу ↗</a>
     </header>
-    <main className="editor-main">
+    <main className={styles.editorMain}>
       <h1>Бэкофис<span>.</span></h1>
-      <section className="editor-panel form-panel login-panel">
+      <section className={`${styles.editorPanel} ${styles.formPanel} ${styles.loginPanel}`}>
         <h2>Вход для редактора</h2>
         <form onSubmit={login} method="post">
           <label>Ключ доступа<input ref={keyInput} type="password" autoComplete="current-password" required disabled={pending} /></label>
-          {error && <p className="form-error" role="alert">{error}</p>}
-          <div><button className="button" disabled={pending}>{pending ? "Проверка…" : "Войти"}</button></div>
+          {error && <p className={styles.formError} role="alert">{error}</p>}
+          <div><button className={shared.button} disabled={pending}>{pending ? "Проверка…" : "Войти"}</button></div>
         </form>
       </section>
     </main>
@@ -211,35 +213,35 @@ function Workspace({ accessKey, logout }: { accessKey: string; logout: (message?
   const event = item && "title" in item ? item : null;
   const readyForEvent = !!catalog?.venues.length && !!catalog.organizers.length;
 
-  return <div className="editor-shell">
-    <header className="editor-header">
-      <a className="brand" href="/">НА ВЫХОД<span>↗</span></a>
-      <div className="form-actions">
-        <a className="editor-link" href="/" target="_blank" rel="noopener">Открыть афишу ↗</a>
-        <button type="button" className="secondary-button" disabled={saving} onClick={() => logout()}>Выйти</button>
+  return <div>
+    <header className={`${shared.header} ${styles.editorHeader}`}>
+      <a className={shared.brand} href="/">НА ВЫХОД<span>↗</span></a>
+      <div className={styles.formActions}>
+        <a className={shared.editorLink} href="/" target="_blank" rel="noopener">Открыть афишу ↗</a>
+        <button type="button" className={shared.secondaryButton} disabled={saving} onClick={() => logout()}>Выйти</button>
       </div>
     </header>
-    <main className="editor-main">
+    <main className={styles.editorMain}>
       <h1>Бэкофис<span>.</span></h1>
-      <nav className="filters" aria-label="Тип записи">
+      <nav className={shared.filters} aria-label="Тип записи">
         {resources.map((key) => <button key={key} type="button" aria-pressed={resource === key} disabled={saving}
           onClick={() => { setResource(key); selectRecord(null); if (!catalog) setAttempt(attempt + 1); }}>
           {labels[key]}
         </button>)}
       </nav>
-      {notice && <p className="editor-notice" role="status">{notice}</p>}
-      {!catalog ? <div className="notice" role={error ? "alert" : "status"}>
+      {notice && <p className={styles.editorNotice} role="status">{notice}</p>}
+      {!catalog ? <div className={shared.notice} role={error ? "alert" : "status"}>
         {error || "Загрузка записей…"}
-        {error && <button className="button" type="button" onClick={() => { setError(""); setAttempt(attempt + 1); }}>Повторить</button>}
-      </div> : <div className="editor-grid">
-        <section className="editor-panel">
-          <div className="panel-heading">
+        {error && <button className={`${shared.button} ${styles.retry}`} type="button" onClick={() => { setError(""); setAttempt(attempt + 1); }}>Повторить</button>}
+      </div> : <div className={styles.editorGrid}>
+        <section className={styles.editorPanel}>
+          <div className={styles.panelHeading}>
             <h2>{labels[resource]}</h2>
-            <button type="button" className="button" disabled={saving || (resource === "events" && !readyForEvent)}
+            <button type="button" className={shared.button} disabled={saving || (resource === "events" && !readyForEvent)}
               onClick={() => selectRecord("new")}>+ Добавить</button>
           </div>
-          {resource === "events" && !readyForEvent && <p className="panel-message">Сначала добавьте площадку и организатора.</p>}
-          {catalog[resource].length ? <ul className="record-list">
+          {resource === "events" && !readyForEvent && <p className={styles.panelMessage}>Сначала добавьте площадку и организатора.</p>}
+          {catalog[resource].length ? <ul className={styles.recordList}>
             {catalog[resource].map((record) => <li key={record.id}>
               <button type="button" disabled={saving} aria-pressed={item?.id === record.id} onClick={() => selectRecord(record)}>
                 <span>
@@ -250,10 +252,10 @@ function Workspace({ accessKey, logout }: { accessKey: string; logout: (message?
                 <span aria-hidden="true">→</span>
               </button>
             </li>)}
-          </ul> : <p className="panel-message">Записей пока нет.</p>}
+          </ul> : <p className={styles.panelMessage}>Записей пока нет.</p>}
         </section>
 
-        {selection && <section className="editor-panel form-panel">
+        {selection && <section className={`${styles.editorPanel} ${styles.formPanel}`}>
           <h2>{selection === "new" ? `Добавить ${single[resource]}` : `Редактировать ${single[resource]}`}</h2>
           <form onSubmit={save} key={`${resource}-${item?.id ?? "new"}`}>
             {resource === "events" ? <>
@@ -278,11 +280,11 @@ function Workspace({ accessKey, logout }: { accessKey: string; logout: (message?
                 required minLength={3} maxLength={240} /></label>}
             </>}
             <label>Описание<textarea name="description" rows={4} defaultValue={item?.description} required maxLength={2500} /></label>
-            {error && <p className="form-error" role="alert">{error}</p>}
-            <div className="form-actions">
-              <button className="button" disabled={saving}>{saving ? "Сохранение…" : "Сохранить"}</button>
-              <button className="secondary-button" type="button" disabled={saving} onClick={() => selectRecord(null)}>Отмена</button>
-              {item && <button className="secondary-button" type="button" disabled={saving}
+            {error && <p className={styles.formError} role="alert">{error}</p>}
+            <div className={styles.formActions}>
+              <button className={shared.button} disabled={saving}>{saving ? "Сохранение…" : "Сохранить"}</button>
+              <button className={shared.secondaryButton} type="button" disabled={saving} onClick={() => selectRecord(null)}>Отмена</button>
+              {item && <button className={shared.secondaryButton} type="button" disabled={saving}
                 onClick={() => deleteRecord(item.id)}>Удалить</button>}
             </div>
           </form>

@@ -1,8 +1,10 @@
 "use client";
 
-import { useEffect, useState, type FormEvent } from "react";
-import { z } from "zod";
-import { catalogSchema, categories, eventDate, schemas, type Catalog, type Resource } from "@/lib/catalog";
+import { useEffect, useRef, useState, type FormEvent } from "react";
+import {
+  apiErrorSchema, catalogSchema, categories, eventDate, mutationResultSchema,
+  schemas, type Catalog, type Resource,
+} from "@/lib/catalog";
 
 const labels = {
   events: "События",
@@ -29,10 +31,8 @@ async function loadCatalog(signal?: AbortSignal): Promise<Catalog> {
   return catalogSchema.parse(Object.fromEntries(entries));
 }
 
-const errorSchema = z.object({ error: z.string().min(1) });
-
 async function apiError(response: Response, fallback: string) {
-  const result = errorSchema.safeParse(await response.json().catch(() => null));
+  const result = apiErrorSchema.safeParse(await response.json().catch(() => null));
   return new Error(result.data?.error ?? fallback);
 }
 
@@ -43,6 +43,65 @@ function localDate(iso: string) {
 }
 
 export default function Editor() {
+  const keyInput = useRef<HTMLInputElement>(null);
+  const [key, setKey] = useState("");
+  const [error, setError] = useState("");
+  const [pending, setPending] = useState(false);
+
+  async function login(event: FormEvent<HTMLFormElement>) {
+    event.preventDefault();
+    const input = keyInput.current;
+    if (pending || !input) return;
+    const value = input.value.trim();
+    setPending(true);
+    setError("");
+    try {
+      const response = await fetch("/api/auth", {
+        headers: { Authorization: `Bearer ${value}` },
+        cache: "no-store",
+      });
+      if (response.status === 401) {
+        input.value = "";
+        setError("Неверный ключ доступа.");
+      } else if (response.status === 204) {
+        setKey(value);
+      } else {
+        setError("Не удалось проверить ключ доступа.");
+      }
+    } catch {
+      setError("Не удалось проверить ключ доступа.");
+    } finally {
+      setPending(false);
+    }
+  }
+
+  function logout(message = "") {
+    setKey("");
+    setError(message);
+  }
+
+  if (key) return <Workspace accessKey={key} logout={logout} />;
+
+  return <div className="editor-shell">
+    <header className="editor-header">
+      <a className="brand" href="/">НА ВЫХОД<span>↗</span></a>
+      <a className="editor-link" href="/">Открыть афишу ↗</a>
+    </header>
+    <main className="editor-main">
+      <h1>Бэкофис<span>.</span></h1>
+      <section className="editor-panel form-panel login-panel">
+        <h2>Вход для редактора</h2>
+        <form onSubmit={login} method="post">
+          <label>Ключ доступа<input ref={keyInput} type="password" autoComplete="current-password" required disabled={pending} /></label>
+          {error && <p className="form-error" role="alert">{error}</p>}
+          <div><button className="button" disabled={pending}>{pending ? "Проверка…" : "Войти"}</button></div>
+        </form>
+      </section>
+    </main>
+  </div>;
+}
+
+function Workspace({ accessKey, logout }: { accessKey: string; logout: (message?: string) => void }) {
   const [resource, setResource] = useState<Resource>("events");
   const [catalog, setCatalog] = useState<Catalog | null>(null);
   const [selection, setSelection] = useState<Selection>(null);
@@ -50,6 +109,25 @@ export default function Editor() {
   const [notice, setNotice] = useState("");
   const [saving, setSaving] = useState(false);
   const [attempt, setAttempt] = useState(0);
+
+  async function write(path: string, method: "POST" | "PUT" | "DELETE", body?: string) {
+    const response = await fetch(path, {
+      method,
+      headers: { Authorization: `Bearer ${accessKey}`, "Content-Type": "application/json" },
+      body,
+    });
+    if (response.status === 401) {
+      logout("Ключ больше не действует. Войдите снова.");
+      return false;
+    }
+    if (!response.ok) {
+      throw await apiError(response, method === "DELETE" ? "Не удалось удалить запись." : "Не удалось сохранить запись.");
+    }
+    if (method !== "DELETE" && !mutationResultSchema.safeParse(await response.json()).success) {
+      throw new Error("Не удалось подтвердить сохранение. Проверьте список записей.");
+    }
+    return true;
+  }
 
   useEffect(() => {
     const controller = new AbortController();
@@ -91,14 +169,7 @@ export default function Editor() {
     setError("");
     try {
       const path = selection === "new" ? `/api/${resource}` : `/api/${resource}/${selection.id}`;
-      const response = await fetch(path, {
-        method: selection === "new" ? "POST" : "PUT",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify(parsed.data),
-      });
-      if (!response.ok) {
-        throw await apiError(response, "Не удалось сохранить запись.");
-      }
+      if (!await write(path, selection === "new" ? "POST" : "PUT", JSON.stringify(parsed.data))) return;
 
       setSelection(null);
       setNotice("Запись сохранена.");
@@ -122,10 +193,7 @@ export default function Editor() {
     setSaving(true);
     setError("");
     try {
-      const response = await fetch(`/api/${resource}/${id}`, { method: "DELETE" });
-      if (!response.ok) {
-        throw await apiError(response, "Не удалось удалить запись.");
-      }
+      if (!await write(`/api/${resource}/${id}`, "DELETE")) return;
       setSelection(null);
       setNotice("Запись удалена.");
       try {
@@ -146,7 +214,10 @@ export default function Editor() {
   return <div className="editor-shell">
     <header className="editor-header">
       <a className="brand" href="/">НА ВЫХОД<span>↗</span></a>
-      <a className="editor-link" href="/">Открыть афишу ↗</a>
+      <div className="form-actions">
+        <a className="editor-link" href="/" target="_blank" rel="noopener">Открыть афишу ↗</a>
+        <button type="button" className="secondary-button" disabled={saving} onClick={() => logout()}>Выйти</button>
+      </div>
     </header>
     <main className="editor-main">
       <h1>Бэкофис<span>.</span></h1>

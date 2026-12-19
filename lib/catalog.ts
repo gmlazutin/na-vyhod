@@ -10,6 +10,13 @@ export const categories = {
 const name = z.string().trim().min(2, "Введите хотя бы два символа").max(120);
 const description = z.string().trim().min(1, "Добавьте описание").max(2500);
 const id = z.number().int().positive().max(2147483647);
+export const mutationResultSchema = z.object({ id });
+export const apiErrorSchema = z.object({
+  error: z.string().min(1),
+  issues: z.array(z.object({ message: z.string() })).optional(),
+});
+export type ApiError = z.infer<typeof apiErrorSchema>;
+export type MutationResult = z.infer<typeof mutationResultSchema>;
 export const idParamSchema = z.string().regex(/^[1-9]\d*$/).transform(Number).pipe(id);
 export const categorySchema = z.enum(["music", "art", "cinema", "other"]);
 

@@ -1,17 +1,27 @@
 import express, { type ErrorRequestHandler } from "express";
 import type { z } from "zod";
 import { Prisma } from "./generated/prisma/client";
-import { idParamSchema, schemas, type Resource } from "../lib/catalog";
+import {
+  catalogSchema, categorySchema, idParamSchema, mutationResultSchema, schemas,
+  type Catalog, type MutationResult, type Resource,
+} from "../lib/catalog";
+import { editorAuth } from "./auth";
 import { prisma } from "./db";
 import { getApiConfig } from "../lib/env";
 
 const app = express();
+const requireEditor = editorAuth();
 app.disable("x-powered-by");
 app.disable("etag");
-app.use(express.json({ limit: "64kb" }));
-app.use("/api", (_request, response, next) => {
+app.use("/api", (request, response, next) => {
   response.set("Cache-Control", "no-store");
-  next();
+  if (["GET", "HEAD", "OPTIONS"].includes(request.method)) return next();
+  requireEditor(request, response, next);
+});
+app.use(express.json({ limit: "64kb" }));
+
+app.get("/api/auth", requireEditor, (_request, response) => {
+  response.sendStatus(204);
 });
 
 app.get("/api/health", async (_request, response) => {
@@ -19,19 +29,18 @@ app.get("/api/health", async (_request, response) => {
   response.json({ status: "ok" });
 });
 
-type RowId = { id: number };
-
-function registerRoutes<T>(table: Resource, schema: z.ZodType<T>, actions: {
-  list: () => Promise<RowId[]>;
-  find: (id: number) => Promise<RowId | null>;
-  create: (data: T) => Promise<RowId>;
-  update: (id: number, data: T) => Promise<RowId>;
-  remove: (id: number) => Promise<RowId>;
+function registerRoutes<K extends Resource, T>(table: K, schema: z.ZodType<T>, actions: {
+  list: () => Promise<Catalog[K]>;
+  find: (id: number) => Promise<Catalog[K][number] | null>;
+  create: (data: T) => Promise<MutationResult>;
+  update: (id: number, data: T) => Promise<MutationResult>;
+  remove: (id: number) => Promise<MutationResult>;
 }) {
   const path = `/api/${table}`;
+  const records = catalogSchema.shape[table];
 
   app.get(path, async (_request, response) => {
-    response.json(await actions.list());
+    response.json(records.parse(await actions.list()));
   });
 
   app.get(`${path}/:id`, async (request, response) => {
@@ -46,7 +55,7 @@ function registerRoutes<T>(table: Resource, schema: z.ZodType<T>, actions: {
       response.status(404).json({ error: "Запись не найдена." });
       return;
     }
-    response.json(item);
+    response.json(records.element.parse(item));
   });
 
   app.post(path, async (request, response) => {
@@ -56,7 +65,7 @@ function registerRoutes<T>(table: Resource, schema: z.ZodType<T>, actions: {
       return;
     }
 
-    const { id } = await actions.create(parsed.data);
+    const { id } = mutationResultSchema.parse(await actions.create(parsed.data));
     response.location(`${path}/${id}`).status(201).json({ id });
   });
 
@@ -73,8 +82,7 @@ function registerRoutes<T>(table: Resource, schema: z.ZodType<T>, actions: {
       return;
     }
 
-    await actions.update(id, parsed.data);
-    response.json({ id });
+    response.json(mutationResultSchema.parse(await actions.update(id, parsed.data)));
   });
 
   app.delete(`${path}/:id`, async (request, response) => {
@@ -92,12 +100,20 @@ function registerRoutes<T>(table: Resource, schema: z.ZodType<T>, actions: {
 const relations = { venue: true, organizer: true };
 const select = { id: true };
 
+function serializeEvent<T extends { startsAt: Date; category: string }>(event: T) {
+  const { startsAt, category, ...fields } = event;
+  return { ...fields, startsAt: startsAt.toISOString(), category: categorySchema.parse(category) };
+}
+
 registerRoutes("events", schemas.events, {
-  list: () => prisma.event.findMany({
+  list: async () => (await prisma.event.findMany({
     include: relations,
     orderBy: [{ startsAt: "asc" }, { id: "asc" }],
-  }),
-  find: (id) => prisma.event.findUnique({ where: { id }, include: relations }),
+  })).map(serializeEvent),
+  find: async (id) => {
+    const event = await prisma.event.findUnique({ where: { id }, include: relations });
+    return event && serializeEvent(event);
+  },
   create: (data) => prisma.event.create({ data, select }),
   update: (id, data) => prisma.event.update({ where: { id }, data, select }),
   remove: (id) => prisma.event.delete({ where: { id }, select }),
